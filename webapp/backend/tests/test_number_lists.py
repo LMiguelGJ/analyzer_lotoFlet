@@ -78,11 +78,11 @@ def test_catalog_is_fixed_and_describes_both_lists():
 def test_leidsa_parses_three_positions_matching_the_file():
     history = load_history(LEIDSA_FILE, None, positions=3)
     draws = int(json.loads(LEIDSA_FILE.read_text(encoding="utf-8"))["metadata"]["cantidad_sorteos"])
-    assert draws > 5000  # the file covers 2010-07-19 onward
+    assert draws > 2000  # the file covers 2020-01-02 onward (pre-2020 rows were corrupt)
     assert history.nums.shape == (draws, 3)
     assert history.nums.dtype == np.uint8
     assert len(history.labels) == draws
-    assert history.labels[0].startswith("2010-07-19")
+    assert history.labels[0].startswith("2020-01-02")
     assert tuple(history.nums[0]) != ()
     assert history.minutes.shape == (draws,)
 

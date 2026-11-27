@@ -24,10 +24,10 @@ SUMMARY_KEYS = {
     "totals",
     "wallet",
 }
+# Validated on the history trimmed to 2020-01-02 onward (pre-2020 rows were corrupt).
 KNOWN_NETS = {
-    2019: 379,
-    2020: 394,
-    2021: 461,
+    2020: 146,
+    2021: -4560,
     2022: 656,
     2023: 425,
     2024: 480,
@@ -241,13 +241,13 @@ def test_known_leidsa_case_gives_the_validated_net_per_year(client):
     assert [row["year"] for row in by_year] == sorted(KNOWN_NETS)
     assert all(set(row) == KEYS for row in by_year)
     nets = {row["year"]: row["net"] for row in by_year}
-    # Years 2019 to 2025 are closed; 2026 keeps growing while the history file does.
-    assert {year: nets[year] for year in range(2019, 2026)} == {
+    # Years 2020 to 2025 are closed; 2026 keeps growing while the history file does.
+    assert {year: nets[year] for year in range(2020, 2026)} == {
         year: net for year, net in KNOWN_NETS.items() if year < 2026
     }
     assert sum(nets.values()) == run["summary"]["totals"]["total_net"]
-    if run["summary"]["last"] == "2026-11-24 20:50":  # the history the +4248 was validated on
-        assert nets == KNOWN_NETS and sum(nets.values()) == 4248
+    if run["summary"]["last"] == "2026-11-24 20:50":  # the history the -1400 was validated on
+        assert nets == KNOWN_NETS and sum(nets.values()) == -1400
     for row in by_year:
         assert row["return_pct"] == round(row["net"] * 100 / 5000, 2)
         assert row["goals"] + row["ruins"] + row["timeouts"] == row["sessions_closed"]

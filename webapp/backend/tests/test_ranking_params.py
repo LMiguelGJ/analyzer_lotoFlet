@@ -405,8 +405,9 @@ def test_leidsa_decay_300_lab_matches_the_simulator_net(client):
     assert run.status_code == 201, run.text
     body = run.json()
     assert body["snapshot"]["definition"]["config"]["ranking_params"] == {"half_life": 300}
-    assert body["summary"]["totals"]["total_net"] == 16959
-    assert body["summary"]["totals"]["ruins"] == 0
+    # Matches an independent replay on the history trimmed to 2020-01-02 onward.
+    assert body["summary"]["totals"]["total_net"] == -5773
+    assert body["summary"]["totals"]["ruins"] == 2
 
 
 def test_default_params_lab_does_not_equal_decay_300_and_stays_on_defaults(client):
@@ -427,7 +428,7 @@ def test_default_params_lab_does_not_equal_decay_300_and_stays_on_defaults(clien
         totals.append(response.json()["summary"]["totals"])
     assert totals[0] == totals[1]
     assert "ranking_params" not in plain["config"]
-    assert totals[0]["total_net"] != 16959
+    assert totals[0]["total_net"] != -5773
 
 
 def test_the_stored_decay_300_ranking_is_not_polluted_by_other_runs(client):

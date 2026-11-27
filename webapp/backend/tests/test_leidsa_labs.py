@@ -125,7 +125,7 @@ def test_leidsa_run_completes_with_three_positions_and_numbers_00_99(client, str
     assert run["config"]["history"]["list_id"] == LEIDSA
     window = run["summary"]["window"]
     assert window["draws"] == window["ranked_draws"] == LEIDSA_DRAWS
-    assert window["first_label"] == "2010-07-19 20:50"
+    assert window["first_label"] == "2020-01-02 20:50"
     assert run["summary"]["totals"]["sessions"] >= 1
     sessions = client.get(f"/api/v1/runs/{run['id']}/sessions").json()["items"]
     assert sessions
@@ -213,7 +213,7 @@ def test_run_options_for_leidsa_offer_exactly_the_nine_systems(client):
     assert default_systems <= RANKING_SYSTEMS
     assert options["limits"]["positions"] == {"min": 1, "max": 3}
     assert options["history"]["draws"] == LEIDSA_DRAWS
-    assert options["history"]["first_label"] == "2010-07-19 20:50"
+    assert options["history"]["first_label"] == "2020-01-02 20:50"
 
 
 def test_run_options_for_chance_keep_their_shape(client):
@@ -233,7 +233,7 @@ def test_lab_options_describe_the_active_list(client):
     assert options["list"] == {"id": LEIDSA, "name": "Quiniela Leidsa", "positions": 3}
     assert options["prizes"] == [60, 8, 4]
     # The default window starts after the 500-draw warm-up (draw index 500), not at the first draw.
-    assert options["window"] == {"start": "2011-12-03 20:50", "end": LEIDSA_LAST_LABEL}
+    assert options["window"] == {"start": "2021-08-09 20:50", "end": LEIDSA_LAST_LABEL}
     assert options["history_sha256"] == leidsa_sha(client)
     available = {item["id"] for item in options["systems"] if item["available"]}
     assert available == AVAILABLE_SYSTEMS

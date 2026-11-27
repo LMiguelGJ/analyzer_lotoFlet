@@ -8,7 +8,7 @@ inicial hasta hoy. Guarda los tres números de cada sorteo en
 datos/leidsa_quiniela_history.json, con el mismo formato que datos/chance_express_history.json.
 
 Respaldo histórico (opcional, --backfill): premios.do no publica nada antes de
-2023-01-04, así que las fechas anteriores se toman de las páginas anuales de
+2023-01-04, así que las fechas anteriores (hasta 2020-01-01, ver abajo) se toman de las páginas anuales de
 https://www.miresultadoloteria.com/quiniela-pale/AAAA (Quiniela Palé de Leidsa;
 solo trae día, mes y los tres números, no la hora). Para esas fechas la hora se
 infiere del día de la semana (15:50 domingo, 20:50 el resto, igual que en
@@ -16,6 +16,12 @@ premios.do desde 2023). Antes de mezclar se comparan, en el mismo orden, los
 números de las fechas que ambas fuentes comparten y se aborta si coinciden
 menos del 99,5 %. Las fechas >= 2023-01-04 NUNCA se sobrescriben con el
 respaldo: desde la fecha de corte manda premios.do.
+
+Fecha mínima (MIN_DATE = 2020-01-01): el respaldo trae sorteos corruptos antes de
+2020 (un bloque repetido cada 5 sorteos entre 2011-01-25 y 2011-09-16 y
+resultados copiados de días anteriores en feriados de 2010-2019). Por eso el
+histórico empieza el 2020-01-01: nada anterior se descarga ni se guarda, ni con
+--backfill. Para recortar un JSON ya descargado sin red usá --recortar.
 """
 
 from __future__ import annotations
@@ -39,7 +45,14 @@ TIMEZONE = "America/Santo_Domingo"
 DEFAULT_START_DATE = date(2023, 1, 4)  # Primer sorteo publicado en premios.do.
 CUTOVER_DATE = DEFAULT_START_DATE  # Desde aquí manda premios.do; antes, el respaldo.
 BACKFILL_ENDPOINT = "https://www.miresultadoloteria.com/quiniela-pale/"
-BACKFILL_MIN_YEAR = 2000  # Tope de seguridad al buscar hacia atrás.
+# Fecha mínima del histórico. Antes de 2020 el respaldo miresultadoloteria.com tiene
+# sorteos corruptos: un bloque repetido cada 5 sorteos entre 2011-01-25 y 2011-09-16
+# (~230 sorteos) y repeticiones exactas a 1-2 sorteos (feriados sin sorteo rellenados
+# con datos anteriores) en 2010-2019, la última el 2019-04-18/19. Desde 2020 no hay
+# repeticiones (la de 2026-02-27, a 53 sorteos, es azar normal). Ninguna ruta de
+# descarga ni de escritura puede reintroducir fechas anteriores a MIN_DATE.
+MIN_DATE = date(2020, 1, 1)
+BACKFILL_MIN_YEAR = MIN_DATE.year  # Tope al buscar hacia atrás.
 BACKFILL_MATCH_THRESHOLD = 0.995  # Coincidencia mínima en las fechas compartidas.
 SUNDAY_HORA = "15:50"  # Hora de cierre en domingo.
 WEEKDAY_HORA = "20:50"  # Hora de cierre de lunes a sábado.
@@ -283,7 +296,8 @@ def run_backfill(
     sin sorteos. Lanza DownloadError si la validación cruzada no alcanza el umbral.
     """
     last_year = CUTOVER_DATE.year + 1  # Un año más solo para ampliar la muestra de validación.
-    min_year = first_year if first_year is not None else BACKFILL_MIN_YEAR
+    min_year = max(first_year, BACKFILL_MIN_YEAR) if first_year is not None else BACKFILL_MIN_YEAR
+    lower_date = max(lower_date, MIN_DATE)
     parsed: dict[str, list[str]] = {}
     discarded: list[dict[str, Any]] = []
     per_year: dict[str, int] = {}
@@ -369,6 +383,37 @@ def run_backfill(
     return history, info
 
 
+def clip_rows(rows: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+    """Descarta las fechas anteriores a MIN_DATE (histórico corrupto)."""
+    floor = MIN_DATE.isoformat()
+    return {k: v for k, v in rows.items() if k >= floor}
+
+
+def clip_backfill_info(
+    info: dict[str, Any] | None, rows: dict[str, list[dict[str, Any]]] | None = None
+) -> dict[str, Any] | None:
+    """Deja en los metadatos del respaldo solo lo que corresponde a fechas >= MIN_DATE."""
+    if not info:
+        return info
+    floor = MIN_DATE.isoformat()
+    out = dict(info)
+    years = {y: n for y, n in (info.get("anios_con_datos") or {}).items() if int(y) >= MIN_DATE.year}
+    out["anios_con_datos"] = years
+    years_before = [int(y) for y in years if int(y) < CUTOVER_DATE.year]
+    out["primer_anio_con_datos"] = min(years_before) if years_before else None
+    out["primer_anio_sin_pagina_o_sin_datos"] = None
+    if info.get("primera_fecha") and info["primera_fecha"] < floor:
+        # Primera fecha con sorteo (no solo la mínima): igual que run_backfill.
+        cutover = CUTOVER_DATE.isoformat()
+        populated = [k for k, v in sorted((rows or {}).items()) if v and floor <= k < cutover]
+        out["primera_fecha"] = populated[0] if populated else floor
+    out["fechas_descartadas"] = [d for d in info.get("fechas_descartadas") or [] if d.get("fecha", "") >= floor]
+    out["fechas_con_numeros_iguales_al_dia_anterior"] = [
+        d for d in info.get("fechas_con_numeros_iguales_al_dia_anterior") or [] if d >= floor
+    ]
+    return out
+
+
 def save_json(path: Path, payload: dict[str, Any]) -> None:
     """Guarda el JSON. Tolerar el bloqueo momentáneo de OneDrive/antivirus."""
     tmp = path.with_name(path.name + ".tmp")
@@ -395,7 +440,8 @@ def build_payload(
     status: str,
     backfill: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    ordered = {k: rows[k] for k in sorted(rows)}
+    ordered = {k: rows[k] for k in sorted(clip_rows(rows))}
+    backfill = clip_backfill_info(backfill, ordered)
     populated = [k for k, v in ordered.items() if v]
     empty = [k for k, v in ordered.items() if not v]
     first = next(iter(ordered), scan_start.isoformat())
@@ -408,6 +454,7 @@ def build_payload(
             "hasta": last,
             "nota": "Fuente de verdad desde la fecha de corte; nunca se sobrescribe con el respaldo.",
         },
+        "fecha_minima": MIN_DATE.isoformat(),
     }
     descarga: dict[str, Any] = {
         "estado": status,
@@ -438,7 +485,8 @@ def build_payload(
             "como listas vacías (feriados o huecos de la fuente). La hora desde el corte es la de "
             "cierre de ventas (el sorteo es 10 minutos después); antes del corte la hora está "
             "inferida del día de la semana (15:50 domingo, 20:50 resto) porque el respaldo no "
-            "publica ninguna hora."
+            f"publica ninguna hora. El histórico empieza el {MIN_DATE.isoformat()}: los años "
+            "anteriores del respaldo tienen sorteos corruptos y se descartaron."
         )
     return {
         "metadata": {
@@ -469,19 +517,55 @@ def build_payload(
     }
 
 
+def trim_file(path: Path) -> int:
+    """Recorta offline un JSON existente a MIN_DATE usando el mismo escritor (build_payload)."""
+    if not path.exists():
+        print(f"ERROR: no existe {path}.", file=sys.stderr)
+        return 1
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        print(f"ERROR: el JSON está dañado ({exc}).", file=sys.stderr)
+        return 1
+    meta = saved.get("metadata") or {}
+    state = meta.get("descarga") or {}
+    rows = {k: list(v or []) for k, v in (saved.get("sorteos_por_fecha") or {}).items()}
+    before = sum(len(v) for v in rows.values())
+    kept = clip_rows(rows)
+    if not kept:
+        print(f"ERROR: no hay fechas >= {MIN_DATE.isoformat()} en el JSON.", file=sys.stderr)
+        return 1
+    scan_from = state.get("scan_desde")
+    cursor = state.get("proxima_fecha")
+    save_json(path, build_payload(
+        kept,
+        date.fromisoformat(scan_from) if scan_from else CUTOVER_DATE,
+        date.fromisoformat(cursor) if cursor else None,
+        meta.get("filas_duplicadas_exactas_omitidas") or 0,
+        state.get("estado") or "complete",
+        state.get("respaldo_historico"),
+    ))
+    after = sum(len(v) for v in kept.values())
+    print(f"Recortado a >= {MIN_DATE.isoformat()}: {before} -> {after} sorteos en {len(kept)} fechas.")
+    print(f"JSON guardado en: {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Descarga la Quiniela Leidsa por fecha al JSON raíz. Desde 04/01/2023 usa premios.do "
             "(fuente de verdad); con --backfill completa las fechas anteriores desde "
-            "miresultadoloteria.com, sin sobrescribir nunca fechas >= 04/01/2023."
+            "miresultadoloteria.com, sin sobrescribir nunca fechas >= 04/01/2023. "
+            "El histórico nunca incluye fechas anteriores a 01/01/2020 (respaldo corrupto)."
         )
     )
     parser.add_argument(
         "--start-date",
         help=(
             "Primera fecha (DD/MM/AAAA; por defecto 04/01/2023). Una fecha anterior a 04/01/2023 "
-            "exige --backfill y limita el respaldo a fechas >= esa."
+            "exige --backfill y limita el respaldo a fechas >= esa. No puede ser anterior "
+            "a 01/01/2020."
         ),
     )
     parser.add_argument("--end-date", help="Última fecha (DD/MM/AAAA; por defecto hoy).")
@@ -492,7 +576,7 @@ def main(argv: list[str] | None = None) -> int:
         "--backfill",
         action="store_true",
         help=(
-            "Completa las fechas anteriores a 04/01/2023 con las páginas anuales de "
+            "Completa las fechas entre 01/01/2020 y 03/01/2023 con las páginas anuales de "
             "miresultadoloteria.com (valida contra premios.do y aborta si coincide < 99,5 %%). "
             "La hora se infiere del día de la semana (15:50 domingo, 20:50 resto). "
             "Sin esta opción, el respaldo ya guardado en el JSON se conserva intacto."
@@ -502,8 +586,15 @@ def main(argv: list[str] | None = None) -> int:
         "--backfill-desde-anio",
         type=int,
         help=(
-            "Primer año del respaldo a bajar. Por defecto se busca hacia atrás hasta el primer "
-            "año que responde 404 o viene sin sorteos."
+            "Primer año del respaldo a bajar (mínimo 2020). Por defecto se baja desde 2020."
+        ),
+    )
+    parser.add_argument(
+        "--recortar",
+        action="store_true",
+        help=(
+            "Sin red: recorta el JSON existente a fechas >= 01/01/2020 (descarta el respaldo "
+            "corrupto anterior) y lo reescribe con el mismo formato. No consulta ningún sitio."
         ),
     )
     parser.add_argument(
@@ -519,6 +610,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--backfill-desde-anio requiere --backfill")
     if args.backfill_desde_anio is not None and args.backfill_desde_anio >= CUTOVER_DATE.year:
         parser.error(f"--backfill-desde-anio debe ser anterior a {CUTOVER_DATE.year}")
+    if args.backfill_desde_anio is not None and args.backfill_desde_anio < MIN_DATE.year:
+        parser.error(f"--backfill-desde-anio no puede ser anterior a {MIN_DATE.year} (histórico corrupto)")
+    if args.recortar and (args.overwrite or args.backfill):
+        parser.error("--recortar no se combina con --overwrite ni --backfill")
 
     today = datetime.now(ZoneInfo(TIMEZONE)).date()
     scan_start = parse_date(args.start_date, "--start-date") if args.start_date else DEFAULT_START_DATE
@@ -527,6 +622,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--end-date no puede ser posterior a hoy")
     if end < scan_start:
         parser.error("--end-date debe ser posterior a --start-date")
+    if scan_start < MIN_DATE:
+        parser.error(
+            f"--start-date no puede ser anterior a {MIN_DATE.strftime('%d/%m/%Y')}: "
+            "el respaldo anterior a 2020 tiene sorteos corruptos."
+        )
     if scan_start < CUTOVER_DATE and not args.backfill:
         parser.error(
             f"premios.do no publica nada antes de {CUTOVER_DATE.strftime('%d/%m/%Y')}; "
@@ -536,6 +636,8 @@ def main(argv: list[str] | None = None) -> int:
     premios_start = max(scan_start, CUTOVER_DATE)
 
     path = args.output.resolve()
+    if args.recortar:
+        return trim_file(path)
     rows: dict[str, list[dict[str, Any]]] = {}
     history: dict[str, list[dict[str, Any]]] = {}
     backfill_info: dict[str, Any] | None = None
@@ -554,8 +656,11 @@ def main(argv: list[str] | None = None) -> int:
             for k, v in saved_rows.items()
             if k >= premios_start.isoformat()
         }
-        # El respaldo histórico (fechas < corte) se conserva siempre que ya exista.
-        history = {k: list(v or []) for k, v in saved_rows.items() if k < CUTOVER_DATE.isoformat()}
+        # El respaldo histórico (MIN_DATE <= fecha < corte) se conserva siempre que ya exista.
+        history = {
+            k: list(v or []) for k, v in saved_rows.items()
+            if MIN_DATE.isoformat() <= k < CUTOVER_DATE.isoformat()
+        }
         backfill_info = ((saved.get("metadata") or {}).get("descarga") or {}).get("respaldo_historico")
         duplicates = (saved.get("metadata") or {}).get("filas_duplicadas_exactas_omitidas") or 0
 
