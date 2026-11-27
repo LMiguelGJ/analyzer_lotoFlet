@@ -11,7 +11,7 @@ Evidencia: bloque repetido cada 5 sorteos 2011-01-25 → 2011-09-16 (~230 sorteo
 
 ## Tasks
 - T1 S1–S3 · worker + padre · commit: ver git log (fix(leidsa): drop corrupt pre-2020 history)
-- T2 S4 · padre (API de la app real) · sin commit
+- T2 S4 · padre (API de la app real) · sin commit · hecho: 84 de 86 re-corridos, 2 sin sorteos (CRECER 2019 y CRECER 75% 2019), 37 rentables (antes 54)
 
 ## Log
 - L1 (usuario, verbatim): "elimina el todos lo años que esten corrutos y solo deja lo questan bien de hay para arriba y luego haz los laborarios otra vez"
