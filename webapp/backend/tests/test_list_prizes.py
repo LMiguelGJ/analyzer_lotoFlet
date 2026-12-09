@@ -52,12 +52,12 @@ def activate(client, list_id):
 # ------------------------------------------------------------------ migration
 
 
-def test_schema_is_22_with_empty_list_prizes_table(tmp_path):
-    assert SCHEMA_VERSION == 22
+def test_schema_has_the_empty_list_prizes_table(tmp_path):
+    assert SCHEMA_VERSION >= 22
     path = tmp_path / "lab.db"
     initialize_database(path)
     with closing(sqlite3.connect(path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 22
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert db.execute("SELECT count(*) FROM list_prizes").fetchone()[0] == 0
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("INSERT INTO list_prizes (list_id, prizes_json) VALUES ('a', NULL)")
