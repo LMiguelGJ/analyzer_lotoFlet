@@ -22,6 +22,7 @@ from laboratorio.api.laboratory_runs import router as laboratory_runs_router
 from laboratorio.api.lists import router as lists_router
 from laboratorio.api.reference_labs import router as reference_labs_router
 from laboratorio.api.runs import router as runs_router
+from laboratorio.api.seguimientos import router as seguimientos_router
 from laboratorio.engine.active_history import HistoryCatalog
 from laboratorio.engine.adapter import open_lab_data
 from laboratorio.engine.list_catalog import ListCatalog
@@ -32,6 +33,7 @@ from laboratorio.storage.repository import Repository
 _REFERENCE_RUNS_PATH = re.compile(r"/api/v1/reference-labs/[^/]+/runs")
 _OWNED_RUNS_PATH = re.compile(r"/api/v1/laboratories/[^/]+/runs")
 _LABORATORIES_COLLECTION_PATH = re.compile(r"/api/v1/laboratories/?")
+_SEGUIMIENTOS_COLLECTION_PATH = re.compile(r"/api/v1/seguimientos/?")
 _V2_PROFILES_COLLECTION_PATH = re.compile(r"/api/v2/game-profiles/?")
 _V2_HISTORY_SOURCES_POST_PATH = re.compile(
     r"/api/v2/history-sources(?:/(?:preview|included/(?:preview|confirm)))?/?"
@@ -129,6 +131,7 @@ def create_app(
         bounded_post = (
             run_post
             or _LABORATORIES_COLLECTION_PATH.fullmatch(request.url.path)
+            or _SEGUIMIENTOS_COLLECTION_PATH.fullmatch(request.url.path)
             or profile_post
             or history_source_post
         )
@@ -198,6 +201,7 @@ def create_app(
     app.include_router(reference_labs_router, prefix="/api/v1")
     app.include_router(laboratories_router, prefix="/api/v1")
     app.include_router(laboratory_runs_router, prefix="/api/v1")
+    app.include_router(seguimientos_router, prefix="/api/v1")
     app.include_router(game_profiles_router, prefix="/api/v2")
     app.include_router(history_sources_router, prefix="/api/v2")
 
