@@ -10,15 +10,6 @@ from laboratorio.storage.laboratory_store import _canonical, _created_at_valid, 
 from laboratorio.storage.paging import MAX_PAGE_SIZE
 
 _MAX_I64 = 2**63 - 1
-_SELECT = (
-    "SELECT id,name,name_key,list_id,config_json,created_at,start_after_label,history_sha256,"
-    "measured_label,measured_sha256 FROM tracked_strategies"
-)
-_INSERT = (
-    "INSERT INTO tracked_strategies (id,name,name_key,list_id,config_json,created_at,"
-    "start_after_label,history_sha256,measured_label,measured_sha256) "
-    "VALUES (?,?,?,?,?,?,?,?,?,?)"
-)
 
 
 class TrackedStrategyError(ValueError):
@@ -78,7 +69,9 @@ def create_tracked_strategy(repo, name, config, *, start_after_label, history_sh
     try:
         with _transaction(repo.path) as db:
             db.execute(
-                _INSERT,
+                "INSERT INTO tracked_strategies (id,name,name_key,list_id,config_json,created_at,"
+                "start_after_label,history_sha256,measured_label,measured_sha256) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (
                     record.id,
                     record.name,
@@ -103,7 +96,11 @@ def get_tracked_strategy(repo, identifier):
     if not _canonical_id(identifier):
         return None
     with connection(repo.path) as db:
-        row = db.execute(_SELECT + " WHERE id=?", (identifier,)).fetchone()
+        row = db.execute(
+            "SELECT id,name,name_key,list_id,config_json,created_at,start_after_label,"
+            "history_sha256,measured_label,measured_sha256 FROM tracked_strategies WHERE id=?",
+            (identifier,),
+        ).fetchone()
     return None if row is None else _decode(row)
 
 
@@ -116,7 +113,9 @@ def list_tracked_strategies(repo, *, offset=0, limit=20):
         db.execute("BEGIN")
         total = db.execute("SELECT count(*) FROM tracked_strategies").fetchone()[0]
         rows = db.execute(
-            _SELECT + " ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
+            "SELECT id,name,name_key,list_id,config_json,created_at,start_after_label,"
+            "history_sha256,measured_label,measured_sha256 FROM tracked_strategies "
+            "ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
             (limit, offset),
         ).fetchall()
     return {"total": total, "offset": offset, "limit": limit, "items": [_decode(r) for r in rows]}

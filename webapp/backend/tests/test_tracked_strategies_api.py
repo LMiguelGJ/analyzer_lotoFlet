@@ -279,7 +279,8 @@ def test_config_and_start_can_never_be_edited(client, body):
     response = client.patch(f"{URL}/{item['id']}", json=body, headers=ORIGIN)
     assert (response.status_code, response.json()["detail"]) == (422, FROZEN)
     assert stored(client) == before  # not even the name of a mixed request is applied
-    assert client.get(f"{URL}/{item['id']}").json() == item
+    view = client.get(f"{URL}/{item['id']}").json()
+    assert {key: view[key] for key in item} == item
 
 
 @pytest.mark.parametrize(

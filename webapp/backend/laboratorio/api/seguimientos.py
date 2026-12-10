@@ -1,5 +1,7 @@
 """Seguimientos: strategies fixed today and measured only with draws that come after."""
 
+import logging
+import sqlite3
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -13,12 +15,15 @@ from laboratorio.domain.tracked_strategies import (
     only_leidsa_message,
     tracking_config,
 )
+from laboratorio.engine import tracked_strategies as tracking
 from laboratorio.engine.list_catalog import ListError
+from laboratorio.engine.owned_laboratory_service import OwnedLaboratoryServiceError
 from laboratorio.storage.laboratory_store import LaboratoryStoreError
 from laboratorio.storage.paging import MAX_PAGE_SIZE
 from laboratorio.storage.tracked_strategy_store import (
     TrackedStrategyError,
     TrackedStrategyNameConflict,
+    advance_checkpoint,
     create_tracked_strategy,
     delete_tracked_strategy,
     get_tracked_strategy,
@@ -27,6 +32,7 @@ from laboratorio.storage.tracked_strategy_store import (
 )
 
 router = APIRouter(prefix="/seguimientos")
+_LOG = logging.getLogger(__name__)
 _MAX_I64 = 2**63 - 1
 NOT_FOUND = "El seguimiento no existe."
 NAME_TAKEN = "Ya existe un seguimiento con ese nombre."
@@ -63,6 +69,33 @@ def _name(value) -> str:
 
 def _projection(record) -> dict:
     return record.to_mapping()
+
+
+def _history_state(request: Request, record):
+    """The seguimiento's view of the current history; advances the measured checkpoint."""
+    try:
+        data = request.app.state.lists.lab_data(record.list_id)
+    except ListError:
+        return None, tracking.inspect_history(record, None)
+    inspection = tracking.inspect_history(record, data.history)
+    moved = tracking.checkpoint_after(record, data.history, inspection)
+    if moved is not None:
+        try:
+            advance_checkpoint(repo(request), record.id, record.measured_label, *moved)
+        except sqlite3.Error as exc:
+            _LOG.error("tracked checkpoint failure (%s)", type(exc).__name__)
+    return data, inspection
+
+
+def _summary(request: Request, record) -> dict:
+    _data, inspection = _history_state(request, record)
+    return {
+        **record.to_mapping(),
+        "status": inspection.status,
+        "message": tracking.MESSAGES[inspection.status],
+        "new_draws": inspection.new_draws,
+        "last_label": inspection.last_label,
+    }
 
 
 def _record(request: Request, identifier):
@@ -136,12 +169,31 @@ def list_tracking(
         page = list_tracked_strategies(repo(request), offset=offset, limit=limit)
     except TrackedStrategyError:
         raise _corrupt() from None
-    return {**page, "items": [_projection(item) for item in page["items"]]}
+    return {**page, "items": [_summary(request, item) for item in page["items"]]}
 
 
 @router.get("/{identifier}")
 def get_tracking(identifier: str, request: Request):
-    return _projection(_record(request, identifier))
+    record = _record(request, identifier)
+    data, inspection = _history_state(request, record)
+    view = {
+        **record.to_mapping(),
+        "status": inspection.status,
+        "message": tracking.MESSAGES[inspection.status],
+        "new_draws": inspection.new_draws,
+        "last_label": inspection.last_label,
+        "results": None,
+        "today": None,
+    }
+    if inspection.last_index is None or data is None:
+        return view
+    state = request.app.state
+    with state.reference_lab_lock, state.rankings_lock:
+        try:
+            view["results"], view["today"] = tracking.measure(record, data, inspection)
+        except OwnedLaboratoryServiceError:
+            raise HTTPException(409, "No se pudo calcular este seguimiento.") from None
+    return view
 
 
 @router.patch("/{identifier}")
