@@ -74,7 +74,7 @@ describe("seguimiento list", () => {
   it("offers retry when the list cannot be loaded", async () => {
     let attempts = 0;
     stubApi(labs, (call) => {
-      if (!call.url.startsWith("/api/v1/seguimientos?")) return undefined;
+      if (!call.url.startsWith("/api/v1/seguimientos?")) { return undefined; }
       attempts += 1;
       return attempts === 1 ? { status: 409, body: { detail: "Un seguimiento guardado está dañado y no se puede mostrar." } } : { body: page([]) };
     });
