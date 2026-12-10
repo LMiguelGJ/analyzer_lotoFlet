@@ -4,7 +4,7 @@ Absent params mean today's fixed defaults (``causal_rankings.DEFAULT_PARAMS``); 
 stores what it overrides. Messages are Spanish because they reach the user as 422 details.
 """
 
-from laboratorio.domain.number_lists import DEFAULT_LIST_ID, PARITY_SYSTEM
+from laboratorio.domain.number_lists import CATEGORY_SYSTEM, DEFAULT_LIST_ID, PARITY_SYSTEM
 
 WINDOW_MIN, WINDOW_MAX = 10, 5000
 HALF_LIFE_MIN, HALF_LIFE_MAX = 5, 5000
@@ -127,6 +127,8 @@ def validate_ranking_params(system, list_id, value):
         )
     if system == PARITY_SYSTEM:
         raise ValueError("Paridad no usa rankings: no admite parámetros del sistema.")
+    if system == CATEGORY_SYSTEM:
+        raise ValueError("Categoría no usa rankings: no admite parámetros del sistema.")
     if system not in ALLOWED_KEYS:
         raise ValueError(f"El sistema «{system}» no admite parámetros.")
     if system == "ensemble":

@@ -236,7 +236,7 @@ def test_lab_options_describe_the_active_list(client):
     assert options["window"] == {"start": "2021-08-09 20:50", "end": LEIDSA_LAST_LABEL}
     assert options["history_sha256"] == leidsa_sha(client)
     available = {item["id"] for item in options["systems"] if item["available"]}
-    assert available == AVAILABLE_SYSTEMS
+    assert available == AVAILABLE_SYSTEMS | {"category"}  # the lab-only «Categoría» system
     blocked = [item for item in options["systems"] if not item["available"]]
     assert blocked and all(item["reason"] == UNAVAILABLE for item in blocked)
 

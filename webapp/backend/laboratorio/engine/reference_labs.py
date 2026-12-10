@@ -6,6 +6,7 @@ from hashlib import sha256
 
 import numpy as np
 
+from laboratorio.domain.categories import get_category
 from laboratorio.domain.laboratories import LaboratoryConfig
 from laboratorio.domain.reference_labs import ReferenceLab
 from laboratorio.engine.stake_styles import PROGRESSION_STYLES, make_progression
@@ -152,9 +153,12 @@ def run_reference_lab(
         max_session_draws=lab.max_session_draws,
         max_stake_per_number=lab.max_stake_per_number,
         stake_rules=lab.stake_rules,
+        category=lab.category,
+        entry_after=lab.entry_after,
     )
     max_draws = lab.max_session_draws
     expected_selection = "parity" if lab.system == "parity" else config.selection_kind
+    entry_after = config.entry_after  # only category labs; ``None`` plays every draw
     if lab.selection_kind != expected_selection:
         raise ValueError("selection kind does not match the laboratory system")
     labels = history.labels
@@ -175,6 +179,13 @@ def run_reference_lab(
             np.arange(0, 100, 2, dtype=np.uint8)[None, :],
             np.arange(1, 100, 2, dtype=np.uint8)[None, :],
         )
+    elif lab.selection_kind == "category":
+        # The same numbers every draw: only the draws (``row_ids``) come from the rankings.
+        found = get_category(lab.category)
+        assert found is not None  # validated by ``LaboratoryConfig``
+        orders = np.broadcast_to(
+            np.asarray(found.numbers, dtype=np.uint8), (len(eligible), found.size)
+        )
     else:
         family = rankings.family(lab.system)
         ranking_positions = {int(row_id): position for position, row_id in enumerate(row_ids)}
@@ -192,8 +203,17 @@ def run_reference_lab(
     progression = _new_progression(lab)
     start = 0
     draws = wagered = paid = 0
+    streak = 0  # consecutive draws without a 1st prize in the category (entry rule only)
     outcomes = zip(payments.tolist(), first_hits.tolist(), strict=True)
     for index, (payment, first_hit) in enumerate(outcomes):
+        if entry_after is not None:
+            if draws == 0:
+                if streak < entry_after:
+                    # Waiting: no bet and no session. Closing a session never resets the streak.
+                    streak = 0 if first_hit else streak + 1
+                    continue
+                start = index
+            streak = 0 if first_hit else streak + 1
         if progression is None:
             per_number = _bet_per_number(
                 lab.stake_style,

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Literal
 
-SelectionKind = Literal["ranking", "parity"]
+SelectionKind = Literal["ranking", "parity", "category"]
 StakeStyle = Literal[
     "bold", "ladder", "flat", "martingale", "paroli", "dalembert", "fibonacci", "oscars_grind"
 ]
@@ -44,6 +44,10 @@ class ReferenceLab:
     # Stake rules: 1 = the historical ones (every Chance reference lab), 2 = corrected ladder and
     # progressions (see ``engine.stake_styles``). Only opt-in owned laboratories use 2.
     stake_rules: int = 1
+    # Only for the "category" system: the catalog id of the numbers bet in every draw and the
+    # optional streak (draws without a 1st prize in the category) that opens a session.
+    category: str | None = None
+    entry_after: int | None = None
 
 
 REFERENCE_LABS = (

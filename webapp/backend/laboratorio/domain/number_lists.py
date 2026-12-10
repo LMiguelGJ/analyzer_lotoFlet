@@ -9,6 +9,9 @@ from laboratorio.settings import HISTORY_SHA256
 DEFAULT_LIST_ID = "chance_express"
 PARITY_SYSTEM = "parity"
 PARITY_LABEL = "Paridad"
+#: Lab-only system offered by every list: bet on all the numbers of a fixed category.
+CATEGORY_SYSTEM = "category"
+CATEGORY_LABEL = "Categoría"
 UNAVAILABLE_REASON = "No disponible para esta lista"
 
 #: Ranking ids this app computes on the fly but that are not archived chance systems.
@@ -87,6 +90,8 @@ def system_label(system: str, number_list: NumberList | None = None) -> str:
     """Label of a system: the list's own label first, then the archived one, then the id."""
     if system == PARITY_SYSTEM:
         return PARITY_LABEL
+    if system == CATEGORY_SYSTEM:
+        return CATEGORY_LABEL
     if number_list is not None:
         labelled = number_list.system_labels.get(system)
         if labelled is not None:

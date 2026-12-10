@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from laboratorio.domain.categories import get_category
 from laboratorio.domain.laboratories import LaboratoryDefinition
 from laboratorio.domain.selection import parity_votes
 from laboratorio.domain.tracked_strategies import OPEN_WINDOW_END, history_fingerprint
@@ -136,6 +137,9 @@ def _picks(record, extended: LabData) -> list[int]:
     if config.system == "parity":
         vote = int(extended.parity_votes()[row])
         return list(range(vote, 100, 2))
+    if config.system == "category":
+        found = get_category(config.category)
+        return list(found.numbers) if found is not None else []
     rankings = extended.rankings
     variant = getattr(rankings, "variant", None)  # on-the-fly rankings only (all of Leidsa's)
     if config.ranking_params and variant is not None:
@@ -260,7 +264,13 @@ def _control_nets(record, data: LabData, seed_base: int) -> tuple[int, ...]:
     )
     draws = len(forward.labels)
     # Same engine path as the seguimiento; only the ranking is random (a plain ranking lab).
-    lab = replace(_definition(record).to_reference_lab(), system="cold", selection_kind="ranking")
+    lab = replace(
+        _definition(record).to_reference_lab(),
+        system="cold",
+        selection_kind="ranking",
+        category=None,  # the control picks the same number of numbers at random, every draw
+        entry_after=None,
+    )
     nets = []
     for offset in range(CONTROL_RUNS):
         rankings = _RandomOrders(seed_base + offset, draws)

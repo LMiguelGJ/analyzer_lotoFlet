@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import Field, StrictInt, StrictStr
 
 from laboratorio.api import StrictBody, repo
+from laboratorio.domain.categories import CATEGORIES, default_entry_after
 from laboratorio.domain.laboratories import (
     WARMUP_DRAWS,
     LaboratoryConfig,
@@ -13,6 +14,7 @@ from laboratorio.domain.laboratories import (
     validate_new_laboratory_config,
 )
 from laboratorio.domain.number_lists import (
+    CATEGORY_SYSTEM,
     DEFAULT_LIST_ID,
     LIST_ONLY_SYSTEMS,
     PARITY_SYSTEM,
@@ -101,7 +103,9 @@ def laboratory_options(request: Request):
         offered = (*offered, *LIST_ONLY_SYSTEMS)
     for system in offered:
         entry: dict[str, object] = {"id": system, "label": system_label(system, active)}
-        if system in active.available_systems:
+        # «Categoría» needs no ranking, only the draws: every list offers it (its id is also the
+        # archived Chance ranking of that name, which laboratories never used).
+        if system == CATEGORY_SYSTEM or system in active.available_systems:
             entry["available"] = True
         else:
             entry["available"] = False
@@ -110,6 +114,15 @@ def laboratory_options(request: Request):
     return {
         "list": {"id": active.id, "name": active.name, "positions": active.positions},
         "systems": systems,
+        "categories": [
+            {
+                "id": category.id,
+                "label": category.label,
+                "numbers": list(category.numbers),
+                "entry_after_default": default_entry_after(category.size),
+            }
+            for category in CATEGORIES
+        ],
         "prizes": lists.prizes(active.id),
         "window": {"start": start, "end": end},
         "history_sha256": history.sha256,

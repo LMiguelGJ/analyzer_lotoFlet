@@ -6,7 +6,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from laboratorio.domain.number_lists import DEFAULT_LIST_ID, get_list, unavailable_message
+from laboratorio.domain.categories import get_category
+from laboratorio.domain.number_lists import (
+    CATEGORY_SYSTEM,
+    DEFAULT_LIST_ID,
+    get_list,
+    unavailable_message,
+)
 from laboratorio.domain.ranking_params import validate_ranking_params
 from laboratorio.domain.reference_labs import (
     REFERENCE_LABS,
@@ -26,6 +32,7 @@ WARMUP_DRAWS = 500
 MAX_STAKE_PER_NUMBER_LIMIT = 1_000_000
 _REFERENCE_NAMESPACE = uuid.UUID("5531ba2c-7735-5a3c-a97f-8358244c0fb4")
 _SUPPORTED_SYSTEMS = frozenset(lab.system for lab in REFERENCE_LABS)  # Chance Express labs
+MAX_ENTRY_AFTER = 100_000
 _REFERENCE_START = min(lab.window_start for lab in REFERENCE_LABS)
 _REFERENCE_END = max(lab.window_end for lab in REFERENCE_LABS)
 
@@ -33,9 +40,11 @@ _REFERENCE_END = max(lab.window_end for lab in REFERENCE_LABS)
 def supported_systems(list_id):
     """Systems a user laboratory may use on a list (Chance keeps its archived family)."""
     if list_id == DEFAULT_LIST_ID:
-        return _SUPPORTED_SYSTEMS
+        return _SUPPORTED_SYSTEMS | {CATEGORY_SYSTEM}
     number_list = get_list(list_id)
-    return frozenset(number_list.available_systems) if number_list else frozenset()
+    if number_list is None:
+        return frozenset()
+    return frozenset(number_list.available_systems) | {CATEGORY_SYSTEM}
 
 
 def default_window(list_id, first_label=None, last_label=None):
@@ -68,6 +77,39 @@ def _validate_max_stake_per_number(value):
             "La apuesta máxima por número debe ser un número entero entre 1 y "
             f"{MAX_STAKE_PER_NUMBER_LIMIT}, o quedar vacía para no poner tope."
         )
+
+
+_ENTRY_AFTER_MESSAGE = (
+    "«Entrar solo cuando esté atrasada» debe ser un número entero entre 0 y "
+    f"{MAX_ENTRY_AFTER} (sorteos seguidos sin salir), o quedar vacío para jugar siempre."
+)
+
+
+def _validate_category_fields(system, category, entry_after, coverage):
+    """Category rules; returns the canonical ``entry_after`` (0 means always: ``None``)."""
+    if entry_after is not None and (
+        type(entry_after) is not int or not 0 <= entry_after <= MAX_ENTRY_AFTER
+    ):
+        raise ValueError(_ENTRY_AFTER_MESSAGE)
+    if system != CATEGORY_SYSTEM:
+        if category is not None:
+            raise ValueError("La categoría solo se usa con el sistema «Categoría».")
+        if entry_after is not None:
+            raise ValueError(
+                "«Entrar solo cuando esté atrasada» solo aplica al sistema «Categoría»."
+            )
+        return None
+    if category is None:
+        raise ValueError("Elige una categoría para el sistema «Categoría».")
+    found = get_category(category)
+    if found is None:
+        raise ValueError(f"La categoría «{category}» no existe. Elige una del catálogo.")
+    if coverage != found.size:
+        raise ValueError(
+            f"La categoría «{found.label}» tiene {found.size} números: "
+            f"la cobertura debe ser {found.size}."
+        )
+    return entry_after or None
 
 
 STAKE_RULES_MESSAGE = "Las reglas de apuesta deben ser 1 (las de siempre) o 2 (corregidas)."
@@ -155,6 +197,10 @@ class LaboratoryConfig:
     ranking_params: dict | None = field(default=None, hash=False)
     # 1 (absent, never serialized) = historical stake rules; 2 = corrected ladder/progressions.
     stake_rules: int = 1
+    # Only for the "category" system: catalog id and the optional streak (draws without a 1st
+    # prize in the category) that opens a session. Never serialized when unset.
+    category: str | None = None
+    entry_after: int | None = None
 
     def __post_init__(self):
         number_list = get_list(self.list_id)
@@ -162,7 +208,9 @@ class LaboratoryConfig:
             raise ValueError("list_id must identify a known number list")
         if type(self.system) is not str:
             raise ValueError("system is not supported by the archived reference family")
-        if self.list_id == DEFAULT_LIST_ID:
+        if self.system == CATEGORY_SYSTEM:
+            pass  # a lab-only system every list offers
+        elif self.list_id == DEFAULT_LIST_ID:
             if self.system not in _SUPPORTED_SYSTEMS:
                 raise ValueError("system is not supported by the archived reference family")
         elif self.system not in number_list.available_systems:
@@ -176,6 +224,11 @@ class LaboratoryConfig:
             validate_ranking_params(self.system, self.list_id, self.ranking_params),
         )
         _strict_int(self.coverage, "coverage")
+        object.__setattr__(
+            self,
+            "entry_after",
+            _validate_category_fields(self.system, self.category, self.entry_after, self.coverage),
+        )
         if self.coverage > 50:
             raise ValueError("coverage must be between 1 and 50")
         if self.system == "parity" and self.coverage != 50:
@@ -220,6 +273,8 @@ class LaboratoryConfig:
 
     @property
     def selection_kind(self):
+        if self.system == CATEGORY_SYSTEM:
+            return "category"
         return "parity" if self.system == "parity" else "ranking"
 
     def to_mapping(self):
@@ -244,6 +299,10 @@ class LaboratoryConfig:
             mapping["ranking_params"] = copy.deepcopy(self.ranking_params)
         if self.stake_rules != 1:
             mapping["stake_rules"] = self.stake_rules
+        if self.category is not None:
+            mapping["category"] = self.category
+        if self.entry_after is not None:
+            mapping["entry_after"] = self.entry_after
         return mapping
 
     @classmethod
@@ -274,6 +333,9 @@ class LaboratoryConfig:
             keys = keys | {"ranking_params"}
         if type(value) is dict and "stake_rules" in value:
             keys = keys | {"stake_rules"}
+        for optional in ("category", "entry_after"):
+            if type(value) is dict and optional in value:
+                keys = keys | {optional}
         if (
             type(value) is not dict
             or set(value) != keys
@@ -296,6 +358,8 @@ class LaboratoryConfig:
             max_stake_per_number=value.get("max_stake_per_number"),
             ranking_params=value.get("ranking_params"),
             stake_rules=value.get("stake_rules", 1),
+            category=value.get("category"),
+            entry_after=value.get("entry_after"),
         )
 
 
@@ -367,6 +431,8 @@ class LaboratoryDefinition:
             config.max_session_draws,
             config.max_stake_per_number,
             config.stake_rules,
+            config.category,
+            config.entry_after,
         )
 
 
