@@ -393,7 +393,9 @@ def test_fixed_tie_break_equals_the_default():
 
 def test_leidsa_decay_300_lab_matches_the_simulator_net(client):
     activate(client, LEIDSA)
-    created = create_lab(client, "Decaimiento 300", lab_config(ranking_params={"half_life": 300}))
+    # The window ends on the last draw the -5773 was validated on, so later downloads don't move it.
+    config = lab_config(ranking_params={"half_life": 300}, window_end="2026-11-24 23:59")
+    created = create_lab(client, "Decaimiento 300", config)
     assert created.status_code == 201, created.text
     lab = created.json()
     assert lab["config"]["ranking_params"] == {"half_life": 300}
