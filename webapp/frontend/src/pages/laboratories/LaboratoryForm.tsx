@@ -5,7 +5,7 @@ import { createLaboratory, getLaboratoryOptions } from "../../api/laboratories";
 import type { LaboratoryDefinition, LaboratoryOptions } from "../../api/laboratories";
 import { Button, Disclosure, Field } from "../../components/ui/Controls";
 import { ErrorBanner, Loading } from "../../components/ui/Feedback";
-import { ENSEMBLE_COMPONENTS, HALF_LIFE_MAX, HALF_LIFE_MIN, PRIZE_FIELDS, RANKING_WINDOW_MAX, RANKING_WINDOW_MIN, buildDefaultForm, chosenComponents, parseLaboratoryForm, prizeFieldsFor, rankingParamFields, stakeChoices, systemChoices } from "./form-model";
+import { CATEGORY_SYSTEM, ENSEMBLE_COMPONENTS, HALF_LIFE_MAX, HALF_LIFE_MIN, PRIZE_FIELDS, RANKING_WINDOW_MAX, RANKING_WINDOW_MIN, buildDefaultForm, categoryDefaults, chosenComponents, formatNumbers, initialCategory, parseLaboratoryForm, prizeFieldsFor, rankingParamFields, stakeChoices, systemChoices } from "./form-model";
 import type { FormErrors, FormField, FormValues } from "./form-model";
 import { LaboratoryOptionHelp } from "./LaboratoryOptionHelp";
 import type { HelpKind } from "./option-help";
@@ -25,14 +25,14 @@ function loadFailureText(error: unknown): string {
 interface Props { onCreated: (definition: LaboratoryDefinition) => void }
 
 const FIELD_LABELS: Record<FormField, string> = {
-  name: "Nombre", system: "Sistema de selección", stake_style: "Estilo de apuesta",
+  name: "Nombre", system: "Sistema de selección", category: "Categoría", entry_after: "Entrar solo cuando esté atrasada", stake_style: "Estilo de apuesta",
   coverage: "Cobertura (números)", capital: "Capital inicial", goal: "Meta de saldo", max_session_draws: "Máximo de días por sesión",
   max_stake_per_number: "Apuesta máxima por número",
   rp_window: "Ventana (sorteos)", rp_half_life: "Vida media (sorteos)", rp_scope: "Mirar", rp_components: "Componentes del ensamble", rp_tie_break: "Desempate",
   prize_1: "Premio 1.º", prize_2: "Premio 2.º", prize_3: "Premio 3.º", prize_4: "Premio 4.º", prize_5: "Premio 5.º",
   window_start: "Ventana: inicio", window_end: "Ventana: fin",
 };
-const FIELD_ORDER: FormField[] = ["name", "system", "stake_style", "coverage", "capital", "goal", "max_session_draws", "max_stake_per_number", ...PRIZE_FIELDS, "rp_window", "rp_half_life", "rp_scope", "rp_components", "rp_tie_break", "window_start", "window_end"];
+const FIELD_ORDER: FormField[] = ["name", "system", "category", "entry_after", "stake_style", "coverage", "capital", "goal", "max_session_draws", "max_stake_per_number", ...PRIZE_FIELDS, "rp_window", "rp_half_life", "rp_scope", "rp_components", "rp_tie_break", "window_start", "window_end"];
 
 function fieldId(field: FormField): string {
   if (field === "window_start") return "lab-window-start";
@@ -89,11 +89,22 @@ function LaboratoryFormBody({ options, onCreated }: Props & { options: Laborator
     return { ...current, rp_components: ordered.length === ENSEMBLE_COMPONENTS.length ? "" : ordered.join(",") };
   });
   const set = (field: FormField) => (value: string) => setValues((current) => ({ ...current, [field]: value }));
+  const categories = options.categories ?? [];
+  const isCategory = values.system === CATEGORY_SYSTEM;
+  const chosenCategory = categories.find((item) => item.id === values.category);
+  const pickCategory = (id: string) => setValues((current) => {
+    const found = categories.find((item) => item.id === id);
+    return found ? { ...current, ...categoryDefaults(found) } : { ...current, category: id };
+  });
+  const pickSystem = (system: string) => setValues((current) => {
+    const first = system === CATEGORY_SYSTEM && !categories.some((item) => item.id === current.category) ? initialCategory(categories) : undefined;
+    return { ...current, system, ...(first ? categoryDefaults(first) : {}) };
+  });
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
-    const parsed = parseLaboratoryForm(values, positions, options.list.id);
+    const parsed = parseLaboratoryForm(values, positions, options.list.id, categories);
     if (!parsed.ok) { focusInvalid.current = true; setErrors(parsed.errors); setFailure(null); return; }
     setErrors({}); setFailure(null); setSaving(true);
     try {
@@ -115,12 +126,23 @@ function LaboratoryFormBody({ options, onCreated }: Props & { options: Laborator
     <div className="lab-form-row">
       <div className="ledger-field"><div className="lab-field-label"><label className="ledger-label" htmlFor="lab-system">Sistema de selección</label>
         <LaboratoryOptionHelp kind="system" systemIds={systemIds} listId={options.list.id} value={values.system} open={help === "system"} onOpen={() => setHelp("system")} onClose={() => setHelp(null)} /></div>
-        <select id="lab-system" className="ledger-control" value={values.system} onChange={(event) => set("system")(event.target.value)}>{choices.map((system) => <option key={system.value} value={system.value} disabled={!system.available}>{system.available ? system.label : `${system.label} — ${system.reason ?? "No disponible para esta lista"}`}</option>)}</select></div>
+        <select id="lab-system" className="ledger-control" value={values.system} onChange={(event) => pickSystem(event.target.value)}>{choices.map((system) => <option key={system.value} value={system.value} disabled={!system.available}>{system.available ? system.label : `${system.label} — ${system.reason ?? "No disponible para esta lista"}`}</option>)}</select></div>
       <div className="ledger-field"><div className="lab-field-label"><label className="ledger-label" htmlFor="lab-stake">Estilo de apuesta</label>
         <LaboratoryOptionHelp kind="stake_style" firstPrize={options.prizes[0]} value={values.stake_style} open={help === "stake_style"} onOpen={() => setHelp("stake_style")} onClose={() => setHelp(null)} /></div>
         <select id="lab-stake" className="ledger-control" value={values.stake_style} onChange={(event) => set("stake_style")(event.target.value)}>{stakeChoices(options).map((style) => <option key={style.value} value={style.value}>{style.label}</option>)}</select></div>
-      <Field id="lab-coverage" label="Cobertura (números)" inputMode="numeric" value={values.coverage} onChange={(event) => set("coverage")(event.target.value)} error={errors.coverage} hint="De 1 a 50." />
+      <Field id="lab-coverage" label="Cobertura (números)" inputMode="numeric" value={values.coverage} onChange={(event) => set("coverage")(event.target.value)} error={errors.coverage} disabled={isCategory}
+        hint={isCategory ? "Es la cantidad de números de la categoría." : "De 1 a 50."} />
     </div>
+    {isCategory && <div className="lab-form-row lab-category">
+      <div className="ledger-field"><label className="ledger-label" htmlFor="lab-category">Categoría</label>
+        <select id="lab-category" className="ledger-control" value={values.category} aria-invalid={errors.category ? true : undefined} aria-describedby="lab-category-numbers" onChange={(event) => pickCategory(event.target.value)}>
+          {categories.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.numbers.length})</option>)}</select>
+        <p id="lab-category-numbers" className="ledger-hint">{chosenCategory ? `Números (${chosenCategory.numbers.length}): ${formatNumbers(chosenCategory.numbers)}` : "Elegí una categoría para ver sus números."}</p>
+        {errors.category && <p className="ledger-error">{errors.category}</p>}</div>
+      <Field id="lab-entry_after" label="Entrar solo cuando esté atrasada (N sorteos)" inputMode="numeric" value={values.entry_after} onChange={(event) => set("entry_after")(event.target.value)} error={errors.entry_after} placeholder="Siempre"
+        hint={`Espera sin apostar hasta que ningún número de la categoría salga primero N sorteos seguidos; juega una sesión y, al cerrarse, vuelve a esperar.${chosenCategory ? ` Sugerido: ${chosenCategory.entry_after_default}, la espera que se supera 1 de cada 10 veces.` : ""} Vacío apuesta en todos los sorteos.`} />
+      <p className="ledger-hint lab-category-warning" role="note">Ojo: a la larga devuelve lo mismo que paga la lotería. Esperar a que la categoría esté atrasada no cambia ese promedio, solo reparte cuándo apostás.</p>
+    </div>}
     <div className="lab-form-row">
       <Field id="lab-capital" label="Capital inicial" inputMode="numeric" value={values.capital} onChange={(event) => set("capital")(event.target.value)} error={errors.capital} />
       <Field id="lab-goal" label="Meta de saldo" inputMode="numeric" value={values.goal} onChange={(event) => set("goal")(event.target.value)} error={errors.goal} />

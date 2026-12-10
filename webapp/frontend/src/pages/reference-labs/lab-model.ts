@@ -12,6 +12,7 @@ const SYSTEM_LABELS: Record<string, string> = {
   decay: "Decaimiento",
   overdue: "Ciclo vencido",
   digits: "Terminaciones y decenas",
+  category: "Categoría",
 };
 const STAKE_LABELS: Record<string, string> = {
   bold: "Audaz",

@@ -39,6 +39,10 @@ export interface LaboratoryConfig {
   ranking_params?: RankingParams;
   /** Stake rules: absent = 1 (historical); 2 = corrected ladder and progressions (new labs send 2). */
   stake_rules?: 1 | 2;
+  /** Only for the «Categoría» system: catalog id of the numbers bet in every draw. */
+  category?: string;
+  /** Only for «Categoría»: draws in a row without a 1st prize in the category before a session starts; absent = always plays. */
+  entry_after?: number;
 }
 export interface LaboratoryDefinition {
   schema_version: number;
@@ -119,6 +123,15 @@ export interface LaboratoryRunListItem {
   [key: string]: unknown;
 }
 
+/** A fixed set of numbers a «Categoría» laboratory bets on in every draw. */
+export interface CategoryOption {
+  id: string;
+  label: string;
+  numbers: number[];
+  /** The wait (draws) that only 1 in 10 waits outlast: the suggested «atrasada» value. */
+  entry_after_default: number;
+}
+
 /** GET /laboratories/options: what a new laboratory can use on the active list. */
 export interface LaboratoryOptions {
   list: { id: string; name: string; positions: number };
@@ -128,6 +141,8 @@ export interface LaboratoryOptions {
   history_sha256: string;
   /** Stake styles the server offers; older servers omit it and the form uses its local map. */
   stake_styles?: { id: string; label: string }[];
+  /** Categories the «Categoría» system can bet on; older servers omit it (no such system). */
+  categories?: CategoryOption[];
 }
 
 const MAX_SAFE = Number.MAX_SAFE_INTEGER;

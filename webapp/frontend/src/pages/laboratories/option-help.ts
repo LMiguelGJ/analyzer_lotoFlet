@@ -90,6 +90,14 @@ const listSystems: Record<string, OptionExplanation & { label: string }> = {
   },
 };
 
+/** «Categoría» exists in every list (it needs no ranking), so its copy is shared by Chance Express and Leidsa. */
+listSystems.category = {
+  label: "Categoría",
+  what: "Apuesta, en cada sorteo, a todos los números de una categoría fija (por ejemplo Factoriales: 01, 02, 06 y 24). La cobertura es la cantidad de números de la categoría.",
+  effect: "Con «Entrar solo cuando esté atrasada» espera sin apostar hasta que ningún número de la categoría salga primero N sorteos seguidos, juega una sesión y, al cerrarse, vuelve a esperar. A la larga devuelve lo mismo que paga la lotería: esperar no cambia el promedio, solo cuándo apostás.",
+  example: "Factoriales (4 números), atrasada 57: no apuesta hasta 57 sorteos seguidos sin un factorial en el 1.er premio; entonces apuesta a 01, 02, 06 y 24 hasta la meta, la quiebra o el tope de sorteos.",
+};
+
 /** Closing note of every progression: staking systems move the risk around, not the average return per peso. */
 const HONEST_NOTE = "Ningún sistema de apuestas cambia lo que devuelve en promedio cada peso: solo cambia cuánto arriesgás y cuándo.";
 

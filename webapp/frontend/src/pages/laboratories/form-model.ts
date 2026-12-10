@@ -1,4 +1,4 @@
-import type { LaboratoryConfig, LaboratoryOptions, RankingParams, StakeStyle } from "../../api/laboratories";
+import type { CategoryOption, LaboratoryConfig, LaboratoryOptions, RankingParams, StakeStyle } from "../../api/laboratories";
 import { stakeLabel } from "../reference-labs/lab-model";
 
 export const SYSTEMS = [
@@ -10,12 +10,17 @@ export const SYSTEMS = [
   { value: "parity", label: "Paridad" },
 ] as const;
 export const CHANCE_LIST_ID = "chance_express";
+export const CATEGORY_SYSTEM = "category";
 /** One entry of the system selector; `reason` explains why an unavailable system cannot be picked. */
 export interface SystemChoice { value: string; label: string; available: boolean; reason?: string }
 
 /** Chance Express keeps its archived six systems; other lists offer what the options endpoint reports. */
 export function systemChoices(options: LaboratoryOptions): SystemChoice[] {
-  if (options.list.id === CHANCE_LIST_ID) return SYSTEMS.map((system) => ({ value: system.value, label: system.label, available: true }));
+  if (options.list.id === CHANCE_LIST_ID) {
+    const archived: SystemChoice[] = SYSTEMS.map((system) => ({ value: system.value, label: system.label, available: true }));
+    // «Categoría» needs no ranking: servers that know it send the catalog, and Chance gets it on top of its six.
+    return (options.categories ?? []).length > 0 ? [...archived, { value: CATEGORY_SYSTEM, label: "Categoría", available: true }] : archived;
+  }
   return options.systems.map((system) => ({ value: system.id, label: system.label, available: system.available !== false, reason: system.reason }));
 }
 const STAKE_STYLE_IDS: StakeStyle[] = ["bold", "ladder", "flat", "martingale", "paroli", "dalembert", "fibonacci", "oscars_grind"];
@@ -28,7 +33,7 @@ export function stakeChoices(options: LaboratoryOptions): { value: StakeStyle; l
 
 export const PRIZE_FIELDS = ["prize_1", "prize_2", "prize_3", "prize_4", "prize_5"] as const;
 export type FormField =
-  | "name" | "system" | "coverage" | "stake_style" | "capital" | "goal" | "max_session_draws" | "max_stake_per_number"
+  | "name" | "system" | "category" | "entry_after" | "coverage" | "stake_style" | "capital" | "goal" | "max_session_draws" | "max_stake_per_number"
   | "rp_window" | "rp_half_life" | "rp_scope" | "rp_components" | "rp_tie_break"
   | (typeof PRIZE_FIELDS)[number] | "window_start" | "window_end";
 export type FormValues = Record<FormField, string>;
@@ -38,6 +43,8 @@ export type FormErrors = Partial<Record<FormField, string>>;
 export const DEFAULT_FORM: FormValues = {
   name: "",
   system: "transition",
+  // «Categoría» only: catalog id and the «atrasada» streak (empty = always plays).
+  category: "", entry_after: "",
   coverage: "1",
   stake_style: "bold",
   capital: "2000",
@@ -50,6 +57,26 @@ export const DEFAULT_FORM: FormValues = {
   window_start: "2025-09-02 05:10",
   window_end: "2026-09-25 18:20",
 };
+
+/** Form values that pick a category: its id, the coverage it implies and the suggested «atrasada» wait. */
+export function categoryDefaults(category: CategoryOption): Pick<FormValues, "category" | "coverage" | "entry_after"> {
+  return { category: category.id, coverage: String(category.numbers.length), entry_after: String(category.entry_after_default) };
+}
+/** The category a fresh «Categoría» form starts on: Factoriales when offered, else the first. */
+export function initialCategory(categories: CategoryOption[]): CategoryOption | undefined {
+  return categories.find((category) => category.id === "factoriales") ?? categories[0];
+}
+/** Numbers as the draws print them: two digits (00-99). */
+export function formatNumbers(numbers: number[]): string {
+  return numbers.map((number) => String(number).padStart(2, "0")).join(", ");
+}
+/** Short Spanish text of a «Categoría» config for headers, e.g. " · categoría Factoriales · entra atrasada (57)". */
+export function categoryText(config: LaboratoryConfig): string {
+  if (config.category === undefined) return "";
+  const name = config.category.replace(/_/g, " ");
+  const entry = config.entry_after === undefined ? "" : ` · entra a los ${config.entry_after} sorteos sin salir`;
+  return ` · categoría ${name}${entry}`;
+}
 
 /** The prize ids a list with `positions` numbers per draw uses (never more than five). */
 export function prizeFieldsFor(positions: number): (typeof PRIZE_FIELDS)[number][] {
@@ -82,6 +109,7 @@ const MAX_NAME_BYTES = 120;
 const SAFE_MAX = Number.MAX_SAFE_INTEGER;
 export const MAX_SESSION_DRAWS_LIMIT = 10000;
 export const MAX_STAKE_PER_NUMBER_LIMIT = 1000000;
+export const MAX_ENTRY_AFTER_LIMIT = 100000;
 const WINDOW = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/;
 
 function positiveInt(raw: string): number | null {
@@ -147,7 +175,7 @@ export type ParseResult =
   | { ok: false; errors: FormErrors };
 
 /** Client-side mirror of the server rules; the server remains the authority. */
-export function parseLaboratoryForm(values: FormValues, positions: number = PRIZE_FIELDS.length, listId: string = CHANCE_LIST_ID): ParseResult {
+export function parseLaboratoryForm(values: FormValues, positions: number = PRIZE_FIELDS.length, listId: string = CHANCE_LIST_ID, categories: CategoryOption[] = []): ParseResult {
   const prizeFields = prizeFieldsFor(positions);
   const errors: FormErrors = {};
   const name = values.name;
@@ -156,9 +184,23 @@ export function parseLaboratoryForm(values: FormValues, positions: number = PRIZ
   // eslint-disable-next-line no-control-regex
   else if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) errors.name = "El nombre no puede incluir caracteres de control.";
 
-  const coverage = positiveInt(values.coverage);
-  if (coverage === null || coverage > 50) errors.coverage = "La cobertura es un entero entre 1 y 50.";
+  const isCategory = values.system === CATEGORY_SYSTEM;
+  const category = isCategory ? categories.find((item) => item.id === values.category) : undefined;
+  if (isCategory && category === undefined) errors.category = "Elegí una categoría.";
+  // The coverage of a category is its size: the form fills it in and never lets it differ.
+  const coverage = isCategory ? (category ? category.numbers.length : null) : positiveInt(values.coverage);
+  if (isCategory) { /* no coverage rules of its own */ }
+  else if (coverage === null || coverage > 50) errors.coverage = "La cobertura es un entero entre 1 y 50.";
   else if (values.system === "parity" && coverage !== 50) errors.coverage = "Paridad requiere los 50 números.";
+
+  let entryAfter: number | null = null;
+  if (isCategory && values.entry_after.trim() !== "" && values.entry_after.trim() !== "0") {
+    entryAfter = positiveInt(values.entry_after);
+    if (entryAfter === null || entryAfter > MAX_ENTRY_AFTER_LIMIT) {
+      entryAfter = null;
+      errors.entry_after = `Escribí un número entero entre 1 y ${MAX_ENTRY_AFTER_LIMIT}, o dejalo vacío para apostar en todos los sorteos.`;
+    }
+  }
 
   const capital = positiveInt(values.capital);
   if (capital === null) errors.capital = "El capital es un entero positivo.";
@@ -239,6 +281,8 @@ export function parseLaboratoryForm(values: FormValues, positions: number = PRIZ
         window_end: values.window_end,
         ...(maxSessionDraws === null ? {} : { max_session_draws: maxSessionDraws }),
         ...(maxStakePerNumber === null ? {} : { max_stake_per_number: maxStakePerNumber }),
+        ...(category === undefined ? {} : { category: category.id }),
+        ...(entryAfter === null ? {} : { entry_after: entryAfter }),
         ...(Object.keys(rankingParams).length === 0 ? {} : { ranking_params: rankingParams }),
         stake_rules: 2,
       },
