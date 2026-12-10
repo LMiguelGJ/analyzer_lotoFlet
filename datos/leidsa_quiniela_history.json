@@ -5,19 +5,19 @@
     "origen": "https://www.leidsa.com/results",
     "endpoint": "https://premios.do/resultados-leidsa-AAAA-MM-DD",
     "zona_horaria": "America/Santo_Domingo",
-    "generado_utc": "2026-11-27T15:41:52.117905+00:00",
+    "generado_utc": "2026-12-10T16:20:08.889429+00:00",
     "rango_solicitado": {
       "desde": "2020-01-01",
-      "hasta": "2026-11-25"
+      "hasta": "2026-12-10"
     },
     "rango_seleccionado": {
       "desde": "2020-01-01",
-      "hasta": "2026-11-25"
+      "hasta": "2026-12-10"
     },
-    "dias_solicitados": 2521,
+    "dias_solicitados": 2536,
     "dias_limite": null,
-    "dias_completados": 2521,
-    "dias_con_sorteos": 2390,
+    "dias_completados": 2536,
+    "dias_con_sorteos": 2405,
     "dias_sin_resultados": [
       "2020-01-01",
       "2020-02-16",
@@ -149,20 +149,20 @@
       "2026-01-01",
       "2026-04-02",
       "2026-04-03",
-      "2026-11-25"
+      "2026-12-10"
     ],
-    "cantidad_sorteos": 2390,
+    "cantidad_sorteos": 2405,
     "filas_duplicadas_exactas_omitidas": 0,
     "cobertura_observada": {
       "primera_fecha_con_datos": "2020-01-02",
-      "ultima_fecha_con_datos": "2026-11-24"
+      "ultima_fecha_con_datos": "2026-12-09"
     },
     "fuentes": {
       "fecha_corte": "2023-01-04",
       "premios_do": {
         "url": "https://premios.do/resultados-leidsa-AAAA-MM-DD",
         "desde": "2023-01-04",
-        "hasta": "2026-11-25",
+        "hasta": "2026-12-10",
         "nota": "Fuente de verdad desde la fecha de corte; nunca se sobrescribe con el respaldo."
       },
       "fecha_minima": "2020-01-01",
@@ -26631,6 +26631,171 @@
         "source_url": "https://premios.do/resultados-leidsa-2026-11-25"
       }
     ],
-    "2026-11-25": []
+    "2026-11-25": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "94",
+          "02",
+          "25"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-11-26": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "56",
+          "97",
+          "40"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-11-27": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "50",
+          "71",
+          "49"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-11-28": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "88",
+          "94",
+          "04"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-11-29": [
+      {
+        "hora": "15:50",
+        "numeros": [
+          "06",
+          "77",
+          "01"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-11-30": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "23",
+          "14",
+          "52"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-01": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "61",
+          "02",
+          "24"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-02": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "19",
+          "65",
+          "69"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-03": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "05",
+          "45",
+          "32"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-04": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "11",
+          "77",
+          "32"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-05": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "57",
+          "21",
+          "50"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-06": [
+      {
+        "hora": "15:50",
+        "numeros": [
+          "61",
+          "62",
+          "97"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-07": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "09",
+          "13",
+          "14"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-08": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "12",
+          "64",
+          "01"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-09": [
+      {
+        "hora": "20:50",
+        "numeros": [
+          "24",
+          "96",
+          "04"
+        ],
+        "source_url": "https://premios.do/resultados-leidsa-2026-12-09"
+      }
+    ],
+    "2026-12-10": []
   }
 }
