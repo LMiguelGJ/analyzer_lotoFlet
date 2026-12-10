@@ -16,9 +16,10 @@ El motor de cálculo no cambia (verificado 36/36 contra réplica); lo que cambia
 - T1 S1–S4 backend (tabla + migración + API + tests por API) · worker · commits: 1c4b0ee, e034d96, 2c4a97c
 - T2 S5 control al azar · worker · commit: 0f82d7c
 - T3 S6 frontend + docs · worker · commits: d759cc6, 4392528
-- T4 S7 verificación independiente (Risk: item 1, migración de base de datos) · gentle-ai-verify · sin commit
+- T4 S7 verificación independiente (Risk: item 1, migración de base de datos) · gentle-ai-verify · sin commit · S1–S7 PASS (doc gap arreglado en 23751b8)
 
 ## Log
 - L1 (usuario, verbatim): "perfecto pues corrige el core de mi programa ya que vemos esta mal vamos a plicar esto ahora Es la única prueba que la suerte del pasado no puede contaminar."
 - L2 Contexto: informe odd/reports/sobreajuste-leidsa.md (PBO 68,6 %, ganadora de práctica cae a −1.210 % en examen). Recomendación previa: fijar hoy "Frecuencia reciente · 1 · Audaz · +5%" y medirla solo con sorteos futuros, sin plata.
 - L3 Interpretación: "corregir el core" = el flujo de decisión (elegir por backtest), no la aritmética del motor, que está verificada.
+- L4 Seguimiento real creado 2026-12-10: "Frec. reciente · 1 · Audaz · +5%" (id de86e722), inicio después de 2026-12-09 20:50, tras actualizar el historial; respaldo de la base en laboratorio-backup-20261210-pre-seguimiento.db.
