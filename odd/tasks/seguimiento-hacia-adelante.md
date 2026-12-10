@@ -15,7 +15,7 @@ El motor de cálculo no cambia (verificado 36/36 contra réplica); lo que cambia
 ## Tasks
 - T1 S1–S4 backend (tabla + migración + API + tests por API) · worker · commits: 1c4b0ee, e034d96, 2c4a97c
 - T2 S5 control al azar · worker · commit: 0f82d7c
-- T3 S6 frontend + docs · worker · commit: pendiente
+- T3 S6 frontend + docs · worker · commits: d759cc6, 4392528
 - T4 S7 verificación independiente (Risk: item 1, migración de base de datos) · gentle-ai-verify · sin commit
 
 ## Log
