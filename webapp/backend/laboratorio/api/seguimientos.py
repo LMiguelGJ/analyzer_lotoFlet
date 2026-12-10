@@ -1,4 +1,10 @@
-"""Seguimientos: strategies fixed today and measured only with draws that come after."""
+"""Seguimientos: strategies fixed today and measured only with draws that come after.
+
+``GET /seguimientos/{id}`` returns the results, today's pick and ``control`` (S5, "¿mejor que el
+azar?"): ``null`` until a draw after the start exists, else ``{n, percentile, control_median_net,
+control_p5_net, control_p95_net, seed_base}`` against 100 random-pick controls
+(see ``docs/seguimiento-control-azar.md``).
+"""
 
 import logging
 import sqlite3
@@ -184,6 +190,7 @@ def get_tracking(identifier: str, request: Request):
         "last_label": inspection.last_label,
         "results": None,
         "today": None,
+        "control": None,
     }
     if inspection.last_index is None or data is None:
         return view
@@ -193,6 +200,10 @@ def get_tracking(identifier: str, request: Request):
             view["results"], view["today"] = tracking.measure(record, data, inspection)
         except OwnedLaboratoryServiceError:
             raise HTTPException(409, "No se pudo calcular este seguimiento.") from None
+    # "¿Mejor que el azar?": own replay with random picks; needs no shared rankings lock.
+    view["control"] = tracking.control_comparison(
+        record, data, inspection, view["results"]["total_net"]
+    )
     return view
 
 

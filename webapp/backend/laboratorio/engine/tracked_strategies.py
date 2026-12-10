@@ -5,12 +5,19 @@ the window, which opens right after the frozen start. Today's pick comes from th
 that follows the last draw, built from past draws only: the history is extended by one dummy
 draw (as ``design/leidsa-android/tools/generate_data.py`` does) and replayed once more, so the
 stake of that dummy draw is exactly the stake for the next real one.
+
+The control (S5) answers "better than chance?": 100 strategies that pick numbers uniformly at
+random in every draw replay the same forward window through the same engine
+(``run_reference_lab``), with the seguimiento's coverage, stake style and rules, capital, goal,
+prizes and caps. Only the ranking is replaced, by an independent random order of the 100
+numbers per draw, from fixed seeds ``seed_base + 0..99``. The detail response reports it as
+``control`` (``null`` while nothing has been measured).
 """
 
 import hashlib
 import threading
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -20,6 +27,7 @@ from laboratorio.domain.tracked_strategies import OPEN_WINDOW_END, history_finge
 from laboratorio.engine.adapter import History, LabData
 from laboratorio.engine.causal_rankings import CausalRankings
 from laboratorio.engine.owned_laboratory_service import execute_owned_laboratory
+from laboratorio.engine.reference_labs import run_reference_lab
 
 WAITING = "esperando_primer_sorteo"
 RUNNING = "en_curso"
@@ -47,6 +55,10 @@ _CLOSED = {"goal": "goals", "ruin": "ruins", "timeout": "timeouts"}
 _EXTENDED_LIMIT = 4
 _extended_cache: OrderedDict = OrderedDict()
 _extended_lock = threading.Lock()
+CONTROL_RUNS = 100
+_CONTROL_LIMIT = 64
+_control_cache: OrderedDict = OrderedDict()
+_control_lock = threading.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,3 +225,83 @@ def measure(record, data: LabData, inspection: Inspection) -> tuple[dict, dict]:
         },
     }
     return results, today
+
+
+# ------------------------------------------------------------------ S5: random-pick control
+
+
+def control_seed_base(record) -> int:
+    """Fixed per seguimiento: the controls never change for the same seguimiento."""
+    digest = hashlib.sha256(f"seguimiento-control:{record.id}".encode()).hexdigest()
+    return int(digest[:8], 16)
+
+
+class _RandomOrders:
+    """Stands in for the rankings: one independent uniform random order of 0..99 per draw."""
+
+    def __init__(self, seed: int, draws: int):
+        generator = np.random.default_rng(seed)
+        self.row_ids = np.arange(draws, dtype=np.int64)
+        self._orders = generator.random((draws, 100)).argsort(axis=1).astype(np.int16)
+
+    def family(self, _system: str) -> np.ndarray:
+        return self._orders
+
+
+def _control_nets(record, data: LabData, seed_base: int) -> tuple[int, ...]:
+    """Net of each control: the seguimiento's lab replayed with random picks, same window."""
+    history = data.history
+    first = history.labels.index(record.start_after_label) + 1
+    forward = History(
+        labels=history.labels[first:],
+        nums=history.nums[first:],
+        minutes=history.minutes[first:],
+        sha256=history.sha256,
+    )
+    draws = len(forward.labels)
+    # Same engine path as the seguimiento; only the ranking is random (a plain ranking lab).
+    lab = replace(_definition(record).to_reference_lab(), system="cold", selection_kind="ranking")
+    nets = []
+    for offset in range(CONTROL_RUNS):
+        rankings = _RandomOrders(seed_base + offset, draws)
+        result = run_reference_lab(lab, forward, rankings)
+        nets.append(result.totals.total_net)
+    return tuple(nets)
+
+
+def percentile_among(net: int, control_nets) -> float:
+    """Share (0-100) of the controls whose net is strictly below ``net``; ties count half."""
+    below = sum(other < net for other in control_nets)
+    ties = sum(other == net for other in control_nets)
+    return (below + ties / 2) * 100 / len(control_nets)
+
+
+def control_comparison(record, data: LabData, inspection: Inspection, net: int) -> dict | None:
+    """S5 payload for ``net``, or ``None`` while no draw after the start has been measured.
+
+    The 100 control nets are cached per (seguimiento, history): they do not depend on ``net``.
+    Does not touch the shared rankings, so the caller needs no rankings lock.
+    """
+    if not inspection.new_draws:
+        return None
+    seed_base = control_seed_base(record)
+    key = (record.id, data.history.sha256)
+    with _control_lock:
+        nets = _control_cache.get(key)
+        if nets is not None:
+            _control_cache.move_to_end(key)
+    if nets is None:
+        nets = _control_nets(record, data, seed_base)
+        with _control_lock:
+            _control_cache[key] = nets
+            while len(_control_cache) > _CONTROL_LIMIT:
+                _control_cache.popitem(last=False)
+    low, median, high = (round(float(np.percentile(nets, q))) for q in (5, 50, 95))
+    return {
+        "n": len(nets),
+        "percentile": float(percentile_among(net, nets)),
+        "control_median_net": median,
+        "control_p5_net": low,
+        "control_p95_net": high,
+        "seed_base": seed_base,
+    }
