@@ -13,7 +13,7 @@ Agrega a los laboratorios un sistema que apuesta a todos los números de una cat
 ## Tasks
 - T1 S1–S6 backend + frontend · worker · commits: b4cc1a9 (catálogo), 1d40b79 (motor y API), 2f77711 (formulario), f2fca8c (docs)
 - T2 Crear en la app real los 5 laboratorios del análisis (Loteka y Leidsa; Audaz, capital 5.000, meta 5.100, tope 10 sorteos, entrar atrasada) y correrlos · padre
-- T3 Verificación independiente (Risk: item 3, cambia el motor compartido por todos los laboratorios) · gentle-ai-verify
+- T3 Verificación (Risk: item 3) · el verificador se cayó dos veces por el host; corrida por el padre: backend 1476 passed (test_v13 preexistente excluido), golden Loteka 15/15, frontend 182 passed + typecheck; Leidsa igual al análisis independiente
 
 ## Log
 - L1 (usuario, verbatim): "vamos creala en el laborarorio para yo verla y si tienes que hacer un desarrollo para eso pues hazlo" — refiriéndose a la tabla: Potencias de 10 (01, 10), Factoriales (01, 02, 06, 24), Pentagonales (01, 05, 12, 22, 35, 51, 70, 92), Fibonacci (11 números), Cuadrados perfectos (10 números), entrando «atrasada», tope de 10 sorteos, meta +100 por sesión.
